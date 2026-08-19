@@ -3,13 +3,14 @@
 The flow, and the reason for each step:
 
     1. try the primary source (Arbeitnow)
-    2. if it fails after its retries, try the next source (Remotive)
+    2. if it fails after its retries, try the next source in the chain
+       (Greenhouse, then Remotive)
     3. save whatever came back, one job at a time
     4. record statistics, including errors we recovered from
 
 It contains no knowledge of any API: it asks a source for NormalizedJob objects
-and writes them. That is what makes a third source a one-line change to
-DEFAULT_SOURCES rather than an edit to this file.
+and writes them. That is what made adding Greenhouse a new file plus one entry
+in SOURCE_REGISTRY, with nothing below this line changing.
 
 Failure semantics that matter:
 
@@ -22,23 +23,51 @@ Failure semantics that matter:
 import logging
 from datetime import timezone as dt_timezone
 
+from django.conf import settings
 from django.db import DatabaseError, transaction
 from django.utils import timezone
 
 from ..models import IngestionRun, Job
 from .arbeitnow_source import ArbeitnowSource
 from .base_source import SourceError
+from .greenhouse_source import GreenhouseSource
 from .remotive_source import RemotiveSource
 
 logger = logging.getLogger(__name__)
 
+# Every source the app knows how to talk to. Adding a fourth means adding one
+# class and one entry here - the code below never mentions a source by name.
+SOURCE_REGISTRY = {
+    ArbeitnowSource.name: ArbeitnowSource,
+    GreenhouseSource.name: GreenhouseSource,
+    RemotiveSource.name: RemotiveSource,
+}
+
 # Order matters: index 0 is primary, everything after it is a fallback.
-DEFAULT_SOURCES = [ArbeitnowSource, RemotiveSource]
+DEFAULT_SOURCES = [ArbeitnowSource, GreenhouseSource, RemotiveSource]
+
+
+def configured_sources():
+    """Resolve INGESTION_SOURCES into source classes.
+
+    Unknown names are ignored with a warning rather than crashing ingestion, and
+    an empty or fully invalid setting falls back to the built-in order, so a
+    typo in an environment variable cannot take the pipeline down.
+    """
+    names = getattr(settings, "INGESTION_SOURCES", None) or []
+    resolved = []
+    for name in names:
+        source = SOURCE_REGISTRY.get(name)
+        if source is None:
+            logger.warning("ingestion: unknown source %r in INGESTION_SOURCES, ignoring", name)
+        elif source not in resolved:
+            resolved.append(source)
+    return resolved or DEFAULT_SOURCES
 
 
 class IngestionService:
     def __init__(self, sources=None):
-        self.source_classes = sources or DEFAULT_SOURCES
+        self.source_classes = sources or configured_sources()
 
     def run(self):
         """Execute one ingestion and return the statistics dict."""

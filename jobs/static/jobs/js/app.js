@@ -447,7 +447,13 @@
       return;
     }
 
-    var colors = { arbeitnow: token("--series-1"), remotive: token("--series-2") };
+    // Source colours are fixed per source, validated all-pairs in both themes,
+    // and identical to the chips on the job cards.
+    var colors = {
+      arbeitnow: token("--series-1"),
+      remotive: token("--series-2"),
+      greenhouse: token("--series-3")
+    };
     var fallbacks = [token("--series-3"), token("--series-4")];
     var w = host.clientWidth || 320;
     var rowH = 34, pad = 6;

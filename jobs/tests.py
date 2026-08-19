@@ -24,11 +24,17 @@ from .models import IngestionRun, Job
 from .services import normalizer
 from .services.arbeitnow_source import ArbeitnowSource
 from .services.base_source import SourceDataError, SourceUnavailable
+from .services.greenhouse_source import GreenhouseSource
+from .services.ingestion_service import configured_sources
 from .services.ingestion_service import run_ingestion
 from .services.remotive_source import RemotiveSource
 from .services.retry import RetryExhausted, call_with_retry
 
-FAST = dict(REQUEST_DELAY=0, MAX_RETRIES=3, RETRY_BACKOFF_FACTOR=2, INGESTION_PAGE_LIMIT=1)
+FAST = dict(REQUEST_DELAY=0, MAX_RETRIES=3, RETRY_BACKOFF_FACTOR=2, INGESTION_PAGE_LIMIT=1,
+            INGESTION_SOURCES=["arbeitnow", "remotive"])
+# Chain including the secondary source, used by the Greenhouse tests.
+FAST_FULL = dict(FAST, INGESTION_SOURCES=["arbeitnow", "greenhouse", "remotive"],
+                 GREENHOUSE_BOARDS=["acme", "globex"])
 
 
 # ---------------------------------------------------------------------------
@@ -91,8 +97,32 @@ def valid_remotive_job(job_id=901, **overrides):
     return job
 
 
+def greenhouse_payload(jobs):
+    return {"jobs": jobs}
+
+
+def valid_greenhouse_job(job_id=555, **overrides):
+    job = {
+        "id": job_id,
+        "title": "Staff Engineer",
+        "company_name": "Acme",
+        "absolute_url": "https://boards.greenhouse.io/acme/jobs/555",
+        # location is an object here, unlike the other two sources
+        "location": {"name": "Remote - EU"},
+        "departments": [{"name": "Engineering"}],
+        "offices": [{"name": "Remote"}],
+        "first_published": "2024-05-06T09:00:00-04:00",
+        "updated_at": "2024-05-09T09:00:00-04:00",
+        # content arrives entity-escaped, not as raw HTML
+        "content": "&lt;p&gt;Build &amp;amp; ship things.&lt;/p&gt;",
+        "_board": "acme",
+    }
+    job.update(overrides)
+    return job
+
+
 @contextmanager
-def mock_api(arbeitnow=None, remotive=None):
+def mock_api(arbeitnow=None, remotive=None, greenhouse=None):
     """Patch requests.Session.get and route by URL.
 
     Each argument is a list of FakeResponse objects or exceptions, consumed in
@@ -101,12 +131,18 @@ def mock_api(arbeitnow=None, remotive=None):
     """
     plans = {
         "arbeitnow": list(arbeitnow) if arbeitnow else [],
+        "greenhouse": list(greenhouse) if greenhouse else [],
         "remotive": list(remotive) if remotive else [],
     }
-    record = {"arbeitnow": [], "remotive": []}
+    record = {"arbeitnow": [], "greenhouse": [], "remotive": []}
 
     def fake_get(self, url, params=None, headers=None, timeout=None, **kwargs):
-        key = "arbeitnow" if "arbeitnow" in url else "remotive"
+        if "arbeitnow" in url:
+            key = "arbeitnow"
+        elif "greenhouse" in url:
+            key = "greenhouse"
+        else:
+            key = "remotive"
         record[key].append({"url": url, "params": params, "timeout": timeout, "headers": headers})
         plan = plans[key]
         if not plan:
@@ -679,3 +715,120 @@ class PageTests(TestCase):
 
     def test_missing_job_returns_404(self):
         self.assertEqual(self.client.get(reverse("jobs:job_detail", args=[999999])).status_code, 404)
+
+
+# ---------------------------------------------------------------------------
+# 12. Greenhouse source and the three-source chain
+# ---------------------------------------------------------------------------
+
+@override_settings(**FAST_FULL)
+class GreenhouseSourceTests(TestCase):
+    def test_successful_fetch_maps_greenhouse_fields(self):
+        payload = greenhouse_payload([valid_greenhouse_job()])
+        with mock_api(greenhouse=[FakeResponse(payload)]):
+            jobs = GreenhouseSource().fetch_jobs()
+        job = jobs[0]
+        self.assertEqual(job.source, "greenhouse")
+        self.assertEqual(job.external_id, "555")
+        self.assertEqual(job.company, "Acme")
+        # location arrives as {"name": ...} and must be flattened
+        self.assertEqual(job.location, "Remote - EU")
+        self.assertIn("Engineering", job.tags)
+        self.assertIsNotNone(job.posted_at)
+
+    def test_entity_escaped_html_is_unescaped_before_tags_are_stripped(self):
+        payload = greenhouse_payload([valid_greenhouse_job()])
+        with mock_api(greenhouse=[FakeResponse(payload)]):
+            job = GreenhouseSource().fetch_jobs()[0]
+        # The markup must not survive as visible text.
+        self.assertNotIn("<p>", job.description)
+        self.assertNotIn("&lt;", job.description)
+        self.assertIn("Build & ship things.", job.description)
+
+    def test_board_without_company_name_falls_back_to_the_board_slug(self):
+        job = valid_greenhouse_job(company_name=None, _board="big-corp")
+        with mock_api(greenhouse=[FakeResponse(greenhouse_payload([job]))]):
+            parsed = GreenhouseSource().fetch_jobs()[0]
+        self.assertEqual(parsed.company, "Big Corp")
+
+    def test_one_failing_board_does_not_lose_the_others(self):
+        # First board 404s, second returns jobs. Two boards are configured.
+        plan = [FakeResponse(status_code=404, body="gone"),
+                FakeResponse(greenhouse_payload([valid_greenhouse_job()]))]
+        with mock_api(greenhouse=plan) as record:
+            source = GreenhouseSource()
+            jobs = source.fetch_jobs()
+        self.assertEqual(len(jobs), 1)
+        self.assertEqual(len(record["greenhouse"]), 2)
+        self.assertTrue(any("404" in error for error in source.errors))
+
+    def test_no_boards_configured_is_a_data_error(self):
+        with override_settings(GREENHOUSE_BOARDS=[]):
+            with self.assertRaises(SourceDataError):
+                GreenhouseSource().fetch_jobs()
+
+    def test_malformed_listings_are_skipped(self):
+        # One board, so the counts below describe exactly one payload.
+        payload = greenhouse_payload([valid_greenhouse_job(), "junk", {"title": "no url"}])
+        with override_settings(GREENHOUSE_BOARDS=["acme"]):
+            with mock_api(greenhouse=[FakeResponse(payload)]):
+                source = GreenhouseSource()
+                jobs = source.fetch_jobs()
+        self.assertEqual(len(jobs), 1)
+        self.assertEqual(source.skipped, 2)
+
+    def test_every_configured_board_is_fetched(self):
+        payload = greenhouse_payload([valid_greenhouse_job()])
+        with mock_api(greenhouse=[FakeResponse(payload)]) as record:
+            GreenhouseSource().fetch_jobs()
+        # FAST_FULL configures two boards, so two requests go out.
+        self.assertEqual(len(record["greenhouse"]), 2)
+        self.assertIn("acme", record["greenhouse"][0]["url"])
+        self.assertIn("globex", record["greenhouse"][1]["url"])
+
+
+@override_settings(**FAST_FULL)
+class SourceChainTests(TestCase):
+    def test_primary_failure_falls_through_to_the_secondary_not_the_last(self):
+        with mock_api(
+            arbeitnow=[requests.exceptions.Timeout("t")],
+            greenhouse=[FakeResponse(greenhouse_payload([valid_greenhouse_job()]))],
+        ) as record:
+            result = run_ingestion()
+
+        self.assertTrue(result["success"])
+        self.assertEqual(result["source_used"], "greenhouse")
+        self.assertTrue(result["fallback_used"])
+        # Remotive is never reached because Greenhouse answered first.
+        self.assertEqual(record["remotive"], [])
+
+    def test_chain_continues_to_the_last_source_when_two_fail(self):
+        with mock_api(
+            arbeitnow=[requests.exceptions.Timeout("t")],
+            greenhouse=[FakeResponse(status_code=503, body="down")],
+            remotive=[FakeResponse(remotive_payload([valid_remotive_job()]))],
+        ):
+            result = run_ingestion()
+        self.assertEqual(result["source_used"], "remotive")
+        self.assertEqual(len(result["errors"]), 2)
+
+    def test_source_order_is_configurable_without_a_code_change(self):
+        # This is what lets a host that cannot reach Arbeitnow put a reachable
+        # source first (see README 15b).
+        with override_settings(INGESTION_SOURCES=["greenhouse", "remotive"]):
+            with mock_api(greenhouse=[FakeResponse(greenhouse_payload([valid_greenhouse_job()]))]):
+                result = run_ingestion()
+        self.assertEqual(result["source_used"], "greenhouse")
+        # First in the chain, so it is not a fallback.
+        self.assertFalse(result["fallback_used"])
+
+    def test_unknown_source_names_are_ignored_rather_than_crashing(self):
+        with override_settings(INGESTION_SOURCES=["typo", "remotive"]):
+            self.assertEqual([s.name for s in configured_sources()], ["remotive"])
+
+    def test_empty_configuration_falls_back_to_the_built_in_order(self):
+        with override_settings(INGESTION_SOURCES=[]):
+            self.assertEqual(
+                [s.name for s in configured_sources()],
+                ["arbeitnow", "greenhouse", "remotive"],
+            )

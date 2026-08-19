@@ -19,6 +19,7 @@ class JobSource(models.TextChoices):
     """
 
     ARBEITNOW = "arbeitnow", "Arbeitnow"
+    GREENHOUSE = "greenhouse", "Greenhouse"
     REMOTIVE = "remotive", "Remotive"
 
 

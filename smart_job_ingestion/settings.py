@@ -203,6 +203,18 @@ USER_AGENT = os.getenv("USER_AGENT", "SmartJobIngestion/1.0 (technical assessmen
 ARBEITNOW_API_URL = os.getenv("ARBEITNOW_API_URL", "https://www.arbeitnow.com/api/job-board-api")
 REMOTIVE_API_URL = os.getenv("REMOTIVE_API_URL", "https://remotive.com/api/remote-jobs")
 
+# Greenhouse publishes one JSON feed per company board, so the source needs a
+# list of boards rather than a single endpoint.
+GREENHOUSE_API_URL = os.getenv(
+    "GREENHOUSE_API_URL", "https://boards-api.greenhouse.io/v1/boards/{board}/jobs"
+)
+GREENHOUSE_BOARDS = env_list("GREENHOUSE_BOARDS", "gitlab,figma,duolingo,robinhood,dropbox")
+
+# Order of the fallback chain, first entry is primary. Overridable so a host
+# that cannot reach one of the sources can put a reachable one first without a
+# code change - see README section 15b.
+INGESTION_SOURCES = env_list("INGESTION_SOURCES", "arbeitnow,greenhouse,remotive")
+
 
 # --------------------------------------------------------------------------
 # Logging

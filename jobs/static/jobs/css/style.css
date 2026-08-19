@@ -240,6 +240,7 @@ button { font: inherit; }
 .dot { width: 7px; height: 7px; border-radius: 50%; flex: 0 0 7px; }
 .dot-primary { background: var(--series-1); }
 .dot-fallback { background: var(--series-2); }
+.dot-secondary { background: var(--series-3); }
 .dot-down { background: var(--bad); }
 
 .theme-toggle {
@@ -512,6 +513,7 @@ main { flex: 1; padding: 1.5rem 1.75rem 2.5rem; display: grid; gap: 1.25rem; ali
 /* Source colours match the "Jobs by source" chart: colour follows the entity. */
 .source-arbeitnow { background: color-mix(in srgb, var(--series-1) 15%, transparent); color: var(--series-1); }
 .source-remotive { background: color-mix(in srgb, var(--series-2) 16%, transparent); color: var(--series-2); }
+.source-greenhouse { background: color-mix(in srgb, var(--series-3) 16%, transparent); color: var(--series-3); }
 
 .tag-row { display: flex; flex-wrap: wrap; gap: .3rem; }
 .tag-row li { font-size: .72rem; padding: .14rem .45rem; border-radius: 5px; background: var(--surface-2); color: var(--text-3); }
@@ -749,6 +751,7 @@ main { flex: 1; padding: 1.5rem 1.75rem 2.5rem; display: grid; gap: 1.25rem; ali
 .job-card { border-left: 3px solid var(--card-source, var(--border)); }
 .job-card:has(.source-arbeitnow) { --card-source: var(--series-1); }
 .job-card:has(.source-remotive) { --card-source: var(--series-2); }
+.job-card:has(.source-greenhouse) { --card-source: var(--series-3); }
 
 /* Tag colours are assigned by hashing the tag name in app.js, so "Python" is
    the same colour on every card and across reloads — colour follows the tag,

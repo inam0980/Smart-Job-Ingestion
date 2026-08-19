@@ -28,14 +28,18 @@ os.environ["DJANGO_SETTINGS_MODULE"] = "smart_job_ingestion.settings"
 # os.environ["ALLOWED_HOSTS"] = "inamscraping.pythonanywhere.com"
 
 # --- Free-account outbound internet -----------------------------------------
-# PythonAnywhere free accounts cannot reach arbitrary hosts directly: outbound
-# traffic must go through their proxy AND the destination must be on their
-# allowlist. requests picks these up automatically (trust_env is on by default).
-# Uncomment only if you are on a free account; a paid account needs neither line
-# and works without restriction.
-#
-# os.environ["http_proxy"] = "http://proxy.server:3128"
-# os.environ["https_proxy"] = "http://proxy.server:3128"
+# PythonAnywhere free accounts may only reach hosts on their allowlist, and only
+# through this proxy. requests picks these up automatically (trust_env is on).
+# Keep both lines on a free account; a paid account needs neither.
+os.environ["http_proxy"] = "http://proxy.server:3128"
+os.environ["https_proxy"] = "http://proxy.server:3128"
+
+# arbeitnow.com is NOT on that allowlist, but boards-api.greenhouse.io and
+# remotive.com are. The chain below therefore starts with a source this host can
+# actually reach, so the deployed demo shows a primary success rather than a
+# permanent fallback. Remove this line to use the default order
+# (arbeitnow, greenhouse, remotive) on a host with unrestricted internet.
+os.environ.setdefault("INGESTION_SOURCES", "greenhouse,remotive,arbeitnow")
 
 from django.core.wsgi import get_wsgi_application  # noqa: E402  (must follow the env setup)
 
