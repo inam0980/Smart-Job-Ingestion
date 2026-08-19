@@ -1,0 +1,153 @@
+{% extends "jobs/base.html" %}
+{% load static %}
+
+{% block content %}
+{% comment %}
+The page is fully rendered server-side first. app.js then takes over the filters,
+pagination and ingestion button so nothing reloads the whole page. With JS
+disabled, the form below still submits as a normal GET.
+{% endcomment %}
+
+<section class="stats" aria-label="Dashboard statistics">
+  <article class="stat-card">
+    <span class="stat-label">Total Jobs</span>
+    <span class="stat-value" id="stat-total" data-count="{{ stats.total_jobs }}">{{ stats.total_jobs }}</span>
+    <span class="stat-hint">stored in SQLite</span>
+  </article>
+  <article class="stat-card">
+    <span class="stat-label">Sources</span>
+    <span class="stat-value" id="stat-sources" data-count="{{ stats.source_count }}">{{ stats.source_count }}</span>
+    <span class="stat-hint" id="stat-sources-hint">
+      {% for source in stats.sources %}{{ source.label }} {{ source.count }}{% if not forloop.last %} &middot; {% endif %}{% empty %}none yet{% endfor %}
+    </span>
+  </article>
+  <article class="stat-card">
+    <span class="stat-label">Last Ingestion</span>
+    <span class="stat-value small" id="stat-last">
+      {% if stats.last_run %}{{ stats.last_run.started_at|slice:":10" }} {{ stats.last_run.started_at|slice:"11:16" }}{% else %}Never{% endif %}
+    </span>
+    <span class="stat-hint" id="stat-last-hint">
+      {% if stats.last_run %}via {{ stats.last_run.source_used|default:"none" }} in {{ stats.last_run.ingestion_duration }}s{% else %}run ingestion to load jobs{% endif %}
+    </span>
+  </article>
+  <article class="stat-card">
+    <span class="stat-label">Ingestion Status</span>
+    <span class="stat-value small" id="stat-status">
+      {% if not stats.last_run %}<span class="pill pill-idle">Idle</span>
+      {% elif stats.last_run.success and stats.last_run.fallback_used %}<span class="pill pill-warn">Fallback</span>
+      {% elif stats.last_run.success %}<span class="pill pill-ok">Healthy</span>
+      {% else %}<span class="pill pill-bad">Failed</span>{% endif %}
+    </span>
+    <span class="stat-hint" id="stat-status-hint">
+      {% if stats.last_run.fallback_used %}primary unavailable, served by fallback
+      {% elif stats.last_run %}primary source responded
+      {% else %}no run recorded{% endif %}
+    </span>
+  </article>
+</section>
+
+<section class="panel ingest-panel">
+  <div class="ingest-intro">
+    <h2>Run ingestion</h2>
+    <p>
+      Fetches live listings from Arbeitnow. If it times out or returns an unusable
+      response, the request is retried with backoff and then falls back to Remotive.
+    </p>
+  </div>
+  <button type="button" id="run-ingestion" class="btn btn-primary">
+    <span class="btn-spinner" aria-hidden="true"></span>
+    <span class="btn-label">Run Ingestion</span>
+  </button>
+</section>
+
+{# Populated by app.js after an ingestion run. #}
+<section id="ingest-result" class="panel result-panel" hidden aria-live="polite"></section>
+
+<section class="panel filter-panel">
+  <form id="filter-form" method="get" action="{% url 'jobs:index' %}">
+    <div class="field field-grow">
+      <label for="filter-q">Search Jobs</label>
+      <input type="search" id="filter-q" name="q" value="{{ filters.q }}" placeholder="Python Developer" autocomplete="off">
+    </div>
+    <div class="field">
+      <label for="filter-location">Location</label>
+      <input type="text" id="filter-location" name="location" value="{{ filters.location }}" placeholder="Berlin, Remote..." list="location-options" autocomplete="off">
+      <datalist id="location-options">
+        {% for location in stats.facets.locations %}<option value="{{ location }}"></option>{% endfor %}
+      </datalist>
+    </div>
+    <div class="field">
+      <label for="filter-source">Source</label>
+      <select id="filter-source" name="source">
+        <option value="">All sources</option>
+        {% for source in stats.sources %}
+          <option value="{{ source.value }}" {% if filters.source == source.value %}selected{% endif %}>{{ source.label }} ({{ source.count }})</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="field">
+      <label for="filter-job-type">Job Type</label>
+      <select id="filter-job-type" name="job_type">
+        <option value="">All types</option>
+        {% for job_type in stats.facets.job_types %}
+          <option value="{{ job_type }}" {% if filters.job_type == job_type %}selected{% endif %}>{{ job_type }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="field field-actions">
+      <button type="submit" class="btn btn-ghost">Apply</button>
+      <button type="button" class="btn btn-quiet" id="reset-filters">Reset</button>
+    </div>
+  </form>
+</section>
+
+<section class="results" aria-label="Job results">
+  <div class="results-head">
+    <h2>Jobs <span id="result-count" class="muted">{{ pagination.total }} found</span></h2>
+    <div class="results-tools">
+      <label class="sr-only" for="sort">Sort</label>
+      <select id="sort" name="sort" form="filter-form">
+        <option value="newest" {% if filters.sort == 'newest' %}selected{% endif %}>Newest first</option>
+        <option value="oldest" {% if filters.sort == 'oldest' %}selected{% endif %}>Oldest first</option>
+      </select>
+    </div>
+  </div>
+
+  <div id="job-grid" class="job-grid">
+    {% for job in jobs %}
+      <article class="job-card">
+        <div class="job-card-top">
+          <h3 class="job-title"><a href="{% url 'jobs:job_detail' job.pk %}">{{ job.title }}</a></h3>
+          <span class="source-chip source-{{ job.source }}">{{ job.get_source_display }}</span>
+        </div>
+        <p class="job-company">{{ job.company }}</p>
+        <ul class="job-meta">
+          {% if job.location %}<li>{{ job.location }}</li>{% endif %}
+          {% if job.job_type %}<li>{{ job.job_type }}</li>{% endif %}
+          <li>{% if job.posted_at %}{{ job.posted_at|date:"d M Y" }}{% else %}Date unknown{% endif %}</li>
+        </ul>
+        {% if job.tag_list %}
+          <ul class="tag-row">{% for tag in job.tag_list|slice:":4" %}<li>{{ tag }}</li>{% endfor %}</ul>
+        {% endif %}
+        <a class="btn btn-small" href="{% url 'jobs:job_detail' job.pk %}">View Job</a>
+      </article>
+    {% empty %}
+      <p class="empty-state">No jobs stored yet. Click <strong>Run Ingestion</strong> to pull live listings.</p>
+    {% endfor %}
+  </div>
+
+  <nav id="pagination" class="pagination" aria-label="Pagination">
+    {% if pagination.pages > 1 %}
+      <button type="button" class="btn btn-ghost" data-page="{{ pagination.page|add:'-1' }}" {% if not pagination.has_previous %}disabled{% endif %}>Previous</button>
+      <span class="page-info">Page {{ pagination.page }} of {{ pagination.pages }}</span>
+      <button type="button" class="btn btn-ghost" data-page="{{ pagination.page|add:'1' }}" {% if not pagination.has_next %}disabled{% endif %}>Next</button>
+    {% endif %}
+  </nav>
+</section>
+
+<form id="csrf-holder" hidden>{% csrf_token %}</form>
+{% endblock %}
+
+{% block scripts %}
+<script src="{% static 'jobs/js/app.js' %}" defer></script>
+{% endblock %}

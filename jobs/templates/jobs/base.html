@@ -1,0 +1,48 @@
+{% load static %}<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Smart Job Ingestion{% endblock %}</title>
+  <meta name="description" content="Reliable job data ingestion with resilient multi-source fallback.">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>&#128188;</text></svg>">
+  <link rel="stylesheet" href="{% static 'jobs/css/style.css' %}">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand" href="{% url 'jobs:index' %}">
+        <span class="brand-mark" aria-hidden="true">SJ</span>
+        <span class="brand-text">
+          <strong>Smart Job Ingestion</strong>
+          <small>Reliable job data ingestion with resilient multi-source fallback.</small>
+        </span>
+      </a>
+      <nav class="site-nav">
+        <a href="{% url 'jobs:index' %}">Dashboard</a>
+        <a href="{% url 'jobs:health' %}">Health</a>
+        <a href="/admin/">Admin</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main" class="wrap">
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <p>
+        Data from the public
+        <a href="https://www.arbeitnow.com/api/job-board-api" target="_blank" rel="noopener">Arbeitnow</a> and
+        <a href="https://remotive.com/api/remote-jobs" target="_blank" rel="noopener">Remotive</a> job APIs.
+        No authentication, no scraping of protected pages.
+      </p>
+    </div>
+  </footer>
+
+  {% block scripts %}{% endblock %}
+</body>
+</html>

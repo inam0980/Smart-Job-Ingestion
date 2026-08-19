@@ -8,6 +8,7 @@ be tuned without a code change. See .env.example for the full list.
 """
 
 import os
+import sys
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -163,11 +164,21 @@ USE_TZ = True
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 
+# Hashed, compressed static files are only useful in production, and they
+# require `collectstatic` to have run. The test runner does not run it, so tests
+# and local development use the plain storage instead of failing to render a
+# template because no manifest exists yet.
+RUNNING_TESTS = "test" in sys.argv
+
+STATICFILES_STORAGE_BACKEND = (
+    "django.contrib.staticfiles.storage.StaticFilesStorage"
+    if DEBUG or RUNNING_TESTS
+    else "smart_job_ingestion.storage.ForgivingManifestStaticFilesStorage"
+)
+
 STORAGES = {
     "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
-    "staticfiles": {
-        "BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage",
-    },
+    "staticfiles": {"BACKEND": STATICFILES_STORAGE_BACKEND},
 }
 
 
@@ -231,3 +242,6 @@ if not DEBUG:
     CSRF_COOKIE_SECURE = True
     SECURE_CONTENT_TYPE_NOSNIFF = True
     X_FRAME_OPTIONS = "DENY"
+    # One hour rather than a year: HSTS is hard to undo, and a short max-age
+    # still protects real users while letting a misconfiguration self-heal.
+    SECURE_HSTS_SECONDS = env_int("SECURE_HSTS_SECONDS", 3600)

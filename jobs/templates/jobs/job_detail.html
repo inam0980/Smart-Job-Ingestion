@@ -1,0 +1,43 @@
+{% extends "jobs/base.html" %}
+
+{% block title %}{{ job.title }} - {{ job.company }}{% endblock %}
+
+{% block content %}
+<nav class="breadcrumb"><a href="{% url 'jobs:index' %}">&larr; Back to dashboard</a></nav>
+
+<article class="panel detail">
+  <header class="detail-head">
+    <div>
+      <h1>{{ job.title }}</h1>
+      <p class="detail-company">{{ job.company }}</p>
+    </div>
+    <span class="source-chip source-{{ job.source }}">{{ job.get_source_display }}</span>
+  </header>
+
+  <dl class="detail-meta">
+    <div><dt>Location</dt><dd>{{ job.location|default:"Not specified" }}</dd></div>
+    <div><dt>Job type</dt><dd>{{ job.job_type|default:"Not specified" }}</dd></div>
+    <div><dt>Posted</dt><dd>{% if job.posted_at %}{{ job.posted_at|date:"d M Y, H:i" }} UTC{% else %}Unknown{% endif %}</dd></div>
+    <div><dt>Ingested</dt><dd>{{ job.fetched_at|date:"d M Y, H:i" }} UTC</dd></div>
+    <div><dt>Source id</dt><dd class="mono">{{ job.external_id }}</dd></div>
+  </dl>
+
+  {% if job.tag_list %}
+    <ul class="tag-row">{% for tag in job.tag_list %}<li>{{ tag }}</li>{% endfor %}</ul>
+  {% endif %}
+
+  <section class="detail-body">
+    <h2>Description</h2>
+    {% comment %}
+    Stored as plain text by the normalizer (HTML is stripped at ingestion), so
+    this is safe to render and `linebreaks` restores readable paragraphs.
+    {% endcomment %}
+    <div class="prose">{{ job.description|linebreaks|default:"<p>No description provided by the source.</p>" }}</div>
+  </section>
+
+  <footer class="detail-actions">
+    <a class="btn btn-primary" href="{{ job.job_url }}" target="_blank" rel="noopener">Open original listing</a>
+    <a class="btn btn-quiet" href="{% url 'jobs:index' %}">Back</a>
+  </footer>
+</article>
+{% endblock %}

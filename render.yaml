@@ -1,0 +1,29 @@
+# Render blueprint. Deploy with: New > Blueprint, point at this repository.
+services:
+  - type: web
+    name: smart-job-ingestion
+    runtime: python
+    plan: free
+    region: oregon
+    buildCommand: "./build.sh"
+    startCommand: "gunicorn smart_job_ingestion.wsgi:application --workers 2 --timeout 60"
+    healthCheckPath: /health/
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.7"
+      - key: SECRET_KEY
+        generateValue: true        # Render generates and stores it; never in git
+      - key: DEBUG
+        value: "False"
+      - key: ALLOWED_HOSTS
+        value: "localhost,127.0.0.1"   # RENDER_EXTERNAL_HOSTNAME is added automatically
+      - key: REQUEST_TIMEOUT
+        value: "10"
+      - key: MAX_RETRIES
+        value: "3"
+      - key: REQUEST_DELAY
+        value: "1"
+      - key: RETRY_BACKOFF_FACTOR
+        value: "2"
+      - key: INGESTION_PAGE_LIMIT
+        value: "2"
