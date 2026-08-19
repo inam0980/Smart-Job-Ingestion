@@ -436,6 +436,99 @@ enabling those would make HSTS claims about domains this project does not own.
 
 ---
 
+## 15b. Deployment (PythonAnywhere)
+
+An alternative to Render. SQLite is **persistent** here, which fixes the biggest
+limitation of the Render free tier, but free accounts restrict outbound
+internet — see the warning below.
+
+**1. Clone and install** (Bash console):
+
+```bash
+git clone <your-repo-url> ~/pb/Smart-Job-Ingestion
+cd ~/pb/Smart-Job-Ingestion
+python -m venv ~/pb/venv
+source ~/pb/venv/bin/activate
+pip install -r requirements.txt
+```
+
+**2. Create `.env`** in the project root (it is gitignored, so it does not
+arrive with the clone; without it the app refuses to start because `SECRET_KEY`
+is unset):
+
+```
+DEBUG=False
+SECRET_KEY=<generate one, 50 chars>
+ALLOWED_HOSTS=<username>.pythonanywhere.com
+REQUEST_TIMEOUT=10
+MAX_RETRIES=3
+REQUEST_DELAY=1
+RETRY_BACKOFF_FACTOR=2
+INGESTION_PAGE_LIMIT=2
+```
+
+Generate the key with:
+
+```bash
+python -c "from django.core.management.utils import get_random_secret_key as g; print(g())"
+```
+
+**3. Migrate and collect static:**
+
+```bash
+python manage.py migrate
+python manage.py collectstatic --no-input
+```
+
+**4. Web tab settings:**
+
+| Field | Value |
+|---|---|
+| Source code | `/home/<username>/pb/Smart-Job-Ingestion` |
+| Working directory | `/home/<username>/pb/Smart-Job-Ingestion` |
+| Virtualenv | `/home/<username>/pb/venv` |
+| WSGI file | replace its contents with [`deploy/pythonanywhere_wsgi.py`](deploy/pythonanywhere_wsgi.py) |
+| Static files | URL `/static/` → `/home/<username>/pb/Smart-Job-Ingestion/staticfiles` |
+
+`CSRF_TRUSTED_ORIGINS` is derived from `ALLOWED_HOSTS` automatically, so the
+`POST /api/ingest/` button works over HTTPS with no extra configuration.
+
+### ⚠ Free accounts cannot reach Arbeitnow
+
+PythonAnywhere free accounts may only make outbound requests through
+`proxy.server:3128`, and only to hosts on [their allowlist](https://www.pythonanywhere.com/whitelist/).
+At the time of writing **`remotive.com` is on that allowlist and
+`arbeitnow.com` is not.**
+
+The consequence is specific and worth stating plainly: on a free account the
+primary source fails on every run, the retry ladder burns its three attempts,
+and **every ingestion completes through the Remotive fallback**. The pipeline
+still works and the dashboard correctly reports `fallback_used: true` — but the
+primary path can never be demonstrated.
+
+Check which situation you are in from a Bash console:
+
+```bash
+python -c "import requests; print(requests.get('https://www.arbeitnow.com/api/job-board-api', timeout=15).status_code)"
+```
+
+`200` means unrestricted (paid account, or the host was allowlisted). A
+connection error or timeout means the restriction applies. Options, best first:
+
+1. **Deploy on Render instead** — no allowlist, both sources work. `render.yaml`
+   is already in this repository.
+2. **Ask PythonAnywhere to allowlist `arbeitnow.com`** — they accept requests
+   for public HTTPS APIs, and this is one.
+3. **Upgrade to a paid account** — outbound access is unrestricted.
+4. **Accept the fallback-only demo** and document it; uncomment the proxy lines
+   in the WSGI file so Remotive is reachable.
+
+If HTTPS redirects loop, set `SECURE_SSL_REDIRECT=False` in `.env` — the app
+already trusts `X-Forwarded-Proto`, so this is only needed if the proxy headers
+differ.
+
+---
+
 ## 16. Known limitations
 
 * **SQLite on Render's free tier is ephemeral.** The disk is reset on every
