@@ -9,12 +9,15 @@ question: *what happens when the source you depend on breaks?*
 
 Live demo: _add your Render URL here after deploying_
 
-| Dashboard (1440px) | Fallback in action | Mobile (390px) |
-|---|---|---|
-| ![Dashboard](docs/screenshots/dashboard-1440.png) | ![Fallback](docs/screenshots/fallback-used.png) | ![Mobile](docs/screenshots/dashboard-390.png) |
+![Dashboard](docs/screenshots/dashboard-1440.png)
 
-The middle screenshot is a real run with the primary endpoint pointed at an
-unresolvable host: three retries, then live data from Remotive.
+| Fallback in action | Dark theme | Job preview drawer |
+|---|---|---|
+| ![Fallback](docs/screenshots/fallback-used.png) | ![Dark](docs/screenshots/dashboard-dark.png) | ![Drawer](docs/screenshots/job-drawer.png) |
+
+The fallback screenshot is a real run with the primary endpoint pointed at an
+unresolvable host: three retries, then live data from Remotive. Mobile layout at
+390px: [dashboard-390.png](docs/screenshots/dashboard-390.png).
 
 ---
 
@@ -60,6 +63,10 @@ This project treats every one of those as an expected event:
 * Per-run statistics persisted to the database and exposed over JSON
 * Dashboard with search, three filters, sorting and pagination - works with
   JavaScript disabled, enhanced without page reloads when it is enabled
+* Three inline-SVG charts built by hand (no chart library): postings over time,
+  rows written per run, and jobs per source
+* App shell with a command palette (Ctrl/Cmd+K), a job preview drawer, grid/list
+  views, removable filter chips, toasts and a persisted light/dark theme
 * Django admin for inspecting stored jobs and run history
 * `/health/` endpoint that actually touches the database
 * 66 tests, all offline
@@ -125,6 +132,49 @@ ArbeitnowSource.fetch_jobs()
                                                                         ↓
                                                   dashboard re-renders without reload
 ```
+
+---
+
+## 4b. Dashboard & charts
+
+The frontend is one HTML shell, one CSS file and one JS file — no framework, no
+chart library, no build step.
+
+**Progressive enhancement.** The server renders the KPIs, filters and the first
+page of jobs. With JavaScript off, the filter form is a plain GET and pagination
+is plain links. With it on, the same view is driven by `fetch` against
+`/api/jobs/`, and the URL is kept in sync so a filtered view can be shared.
+
+**Charts.** Three SVG charts are built with `createElementNS` from
+`/api/stats/`:
+
+| Chart | Form | Why that form |
+|---|---|---|
+| Job postings over time | area + line, one series | change over time; no legend, the title names the series |
+| Ingestion runs | stacked bars, 3 series | composition per run — inserted vs updated vs skipped |
+| Jobs by source | horizontal bars | comparison across 2+ categories (a 2-slice pie would be unreadable) |
+
+Colour choices are validated, not eyeballed. The categorical slots were run
+through a palette validator for lightness band, chroma floor, colour-blind
+separation (worst adjacent ΔE 23.1 light / 19.6 dark) and contrast, in **both**
+themes. Two fills sit below 3:1 on the light surface, so every chart ships
+direct value labels **and** a table view toggle rather than relying on colour
+alone. Source colours are the same token in the chart, the job-card chip and the
+runs table, so colour always follows the entity.
+
+**Theme.** Every colour is a CSS custom property declared once. Dark mode
+re-declares only the tokens, under both `prefers-color-scheme` and an explicit
+`[data-theme]` set by the toggle, and the choice is applied before first paint so
+there is no white flash. Charts re-render on toggle because they resolve their
+colours from the same tokens.
+
+**Keyboard.** `Ctrl/Cmd+K` opens the command palette (run ingestion, jump to a
+section, toggle theme, search the loaded jobs), `/` focuses search, `Esc` closes
+any overlay, arrows and Enter drive the palette.
+
+**Accessibility.** Landmarks and a skip link, `aria-pressed` on the view toggle,
+`aria-live` on the ingestion result, visible focus rings, hit targets larger than
+the marks they select, and `prefers-reduced-motion` honoured throughout.
 
 ---
 

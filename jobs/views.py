@@ -10,12 +10,15 @@ work through plain query strings. JS then takes over to avoid full page reloads.
 """
 
 import logging
+from datetime import timedelta
 
 from django.core.paginator import Paginator
 from django.db import DatabaseError
 from django.db.models import Count, Q
+from django.db.models.functions import TruncDate
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, render
+from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
 
 from .models import IngestionRun, Job, JobSource
@@ -153,17 +156,87 @@ def build_facets():
     }
 
 
-def build_stats():
-    """Everything the dashboard header shows."""
+def build_analytics(days=14, runs=8):
+    """Aggregates for the three dashboard charts.
+
+    All three are computed in the database rather than in Python, so the payload
+    stays small no matter how many jobs are stored.
+    """
+    today = timezone.localdate()
+    since = today - timedelta(days=days - 1)
+
+    # 1. Jobs by publication date - the "jobs over time" area chart.
+    posted_rows = (
+        Job.objects.filter(posted_at__date__gte=since)
+        .annotate(day=TruncDate("posted_at"))
+        .values("day")
+        .annotate(count=Count("id"))
+    )
+    counts_by_day = {row["day"]: row["count"] for row in posted_rows if row["day"]}
+    # Days with no postings must appear as zero, otherwise the line silently
+    # skips them and a quiet weekend looks like a continuous trend.
+    timeline = [
+        {"date": (since + timedelta(days=offset)).isoformat(),
+         "count": counts_by_day.get(since + timedelta(days=offset), 0)}
+        for offset in range(days)
+    ]
+
+    # 2. Recent ingestion runs - the stacked bar chart. Oldest first, so the
+    # chart reads left to right in time order.
+    history = [
+        {
+            "started_at": run.started_at.isoformat() if run.started_at else None,
+            "inserted": run.jobs_inserted,
+            "updated": run.jobs_updated,
+            "skipped": run.jobs_skipped,
+            "source_used": run.source_used,
+            "fallback_used": run.fallback_used,
+            "success": run.success,
+            "duration": round(run.duration_seconds, 2),
+        }
+        for run in reversed(list(IngestionRun.objects.all()[:runs]))
+    ]
+
+    # 3. Companies with the most listings - a ranked list, not a chart.
+    top_companies = list(
+        Job.objects.exclude(company="")
+        .values("company")
+        .annotate(count=Count("id"))
+        .order_by("-count", "company")[:6]
+    )
+
+    return {"timeline": timeline, "history": history, "top_companies": top_companies}
+
+
+def build_stats(include_analytics=True):
+    """Everything the dashboard header and charts show."""
     last_run = IngestionRun.objects.first()
     facets = build_facets()
-    return {
+    stats = {
         "total_jobs": Job.objects.count(),
         "source_count": len(facets["sources"]),
         "sources": facets["sources"],
         "last_run": last_run.as_dict() if last_run else None,
         "facets": facets,
+        "run_count": IngestionRun.objects.count(),
+        "success_rate": _success_rate(),
     }
+    if include_analytics:
+        stats["analytics"] = build_analytics()
+    return stats
+
+
+def _success_rate():
+    """Share of ingestion runs that succeeded, as a percentage.
+
+    Shown on the dashboard because a service that works today but failed half of
+    last week is not actually reliable, and one green run hides that.
+    """
+    total = IngestionRun.objects.count()
+    if not total:
+        return None
+    succeeded = IngestionRun.objects.filter(success=True).count()
+    return round(succeeded * 100 / total)
 
 
 # ---------------------------------------------------------------------------
