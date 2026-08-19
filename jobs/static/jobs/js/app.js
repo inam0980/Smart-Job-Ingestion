@@ -114,6 +114,27 @@
     return isNaN(d.getTime()) ? "—" : d.toLocaleString(undefined, { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
   }
 
+  // Eight accent hues, addressed by token name. A tag is hashed to one of them,
+  // so "Python" is the same colour on every card, in the drawer, and after a
+  // reload — the colour identifies the tag, not its position in a list.
+  var TAG_HUES = ["violet", "cyan", "teal", "magenta", "amber", "lime", "blue", "rose"];
+
+  function hueForTag(text) {
+    var hash = 0;
+    for (var i = 0; i < text.length; i++) {
+      hash = ((hash << 5) - hash + text.charCodeAt(i)) | 0;
+    }
+    return TAG_HUES[Math.abs(hash) % TAG_HUES.length];
+  }
+
+  function paintTags(root) {
+    (root || document).querySelectorAll(".tag-row li").forEach(function (tag) {
+      var hue = hueForTag(tag.textContent.trim().toLowerCase());
+      tag.style.setProperty("--tag", "var(--hue-" + hue + ")");
+      tag.style.setProperty("--tag-soft", "var(--hue-" + hue + "-soft)");
+    });
+  }
+
   function csrfToken() {
     var input = document.querySelector("#csrf-holder input[name=csrfmiddlewaretoken]");
     return input ? input.value : "";
@@ -191,6 +212,21 @@
     return Math.ceil(value / magnitude) * magnitude;
   }
 
+  /** Vertical/horizontal gradient of one hue, faded away from the data end.
+   *  The hue itself is unchanged — only its opacity varies — so the validated
+   *  contrast and CVD separation still hold at the mark's solid end. */
+  function gradientFor(svg, id, color, horizontal) {
+    var defs = svg.querySelector("defs") || svg.insertBefore(svgNode("defs", {}), svg.firstChild);
+    var grad = svgNode("linearGradient", {
+      id: id, x1: "0", y1: horizontal ? "0" : "0",
+      x2: horizontal ? "1" : "0", y2: horizontal ? "0" : "1"
+    });
+    grad.appendChild(svgNode("stop", { offset: "0%", "stop-color": color, "stop-opacity": "1" }));
+    grad.appendChild(svgNode("stop", { offset: "100%", "stop-color": color, "stop-opacity": ".72" }));
+    defs.appendChild(grad);
+    return "url(#" + id + ")";
+  }
+
   function chartHost(id) {
     var host = document.getElementById(id);
     if (!host) { return null; }
@@ -229,7 +265,7 @@
       return;
     }
 
-    var w = host.clientWidth || 600, h = host.clientHeight || 210;
+    var w = host.clientWidth || 600, h = parseInt(host.dataset.height, 10) || 210;
     var m = { t: 14, r: 14, b: 22, l: 34 };
     var iw = Math.max(10, w - m.l - m.r), ih = Math.max(10, h - m.t - m.b);
     var max = niceMax(Math.max.apply(null, data.map(function (d) { return d.count; })));
@@ -321,7 +357,7 @@
       return;
     }
 
-    var w = host.clientWidth || 320, h = host.clientHeight || 210;
+    var w = host.clientWidth || 320, h = parseInt(host.dataset.height, 10) || 200;
     var m = { t: 20, r: 8, b: 22, l: 30 };
     var iw = Math.max(10, w - m.l - m.r), ih = Math.max(10, h - m.t - m.b);
     var totals = data.map(function (d) { return d.inserted + d.updated + d.skipped; });
@@ -357,7 +393,7 @@
         var isTop = series.slice(si + 1).every(function (rest) { return !run[rest.key]; });
         var path = svgNode("path", {
           d: barPath(x, top, barW, Math.max(1, segH - gap), 4, isTop),
-          fill: s.color
+          fill: gradientFor(svg, "runs-" + s.key, s.color, false)
         });
         svg.appendChild(path);
         cursor = top;
@@ -437,7 +473,8 @@
         x: labelW, y: y + barH - 11, width: iw, height: barH - 2, rx: 4, fill: token("--surface-2")
       }));
       svg.appendChild(svgNode("rect", {
-        x: labelW, y: y + barH - 11, width: width, height: barH - 2, rx: 4, fill: color
+        x: labelW, y: y + barH - 11, width: width, height: barH - 2, rx: 4,
+        fill: gradientFor(svg, "src-" + row.value, color, true)
       }));
 
       var value = svgNode("text", { x: labelW + iw + 8, y: y + barH, class: "value-label" });
@@ -564,6 +601,7 @@
     }
 
     data.results.forEach(function (job) { el.grid.appendChild(jobCard(job)); });
+    paintTags(el.grid);
     el.count.textContent = data.pagination.total;
     renderPagination(data.pagination);
     renderChips(data.filters);
@@ -957,6 +995,7 @@
     actions.appendChild(original);
     el.drawer.appendChild(actions);
 
+    paintTags(el.drawer);
     el.drawer.hidden = false;
     el.drawerScrim.hidden = false;
     close.focus();
@@ -1210,6 +1249,7 @@
   // The grid is already server-rendered, so only the chart data is fetched on
   // load. state.jobs is filled by the first fetchJobs (triggered below) so the
   // drawer and palette have data to work with.
+  paintTags(document);   // server-rendered cards, before the first fetch lands
   fetchStats();
   state.firstLoad = false;
   fetchJobs();

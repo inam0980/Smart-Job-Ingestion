@@ -49,6 +49,19 @@
   --grid-line: #e6e9f0;
   --axis-text: #7a8598;
 
+  /* Accent hues for UI chrome (tiles, icons, tags). These decorate, they never
+     encode data — the chart slots above do that, and the status colours below
+     stay reserved for good/warning/failed so a colourful tile can never be
+     mistaken for a health signal. */
+  --hue-violet: #5b4bd6;  --hue-violet-soft: #ece9fc;
+  --hue-blue:   #2a78d6;  --hue-blue-soft:   #e5efFC;
+  --hue-teal:   #0f8f80;  --hue-teal-soft:   #dff4f1;
+  --hue-magenta:#c4457f;  --hue-magenta-soft:#fbe7f1;
+  --hue-amber:  #b3760a;  --hue-amber-soft:  #fcefd9;
+  --hue-lime:   #4a7c15;  --hue-lime-soft:   #eaf5da;
+  --hue-cyan:   #0a72a8;  --hue-cyan-soft:   #ddeffa;
+  --hue-rose:   #c0453c;  --hue-rose-soft:   #fce9e7;
+
   --shadow-sm: 0 1px 2px rgba(13, 18, 25, .05);
   --shadow: 0 1px 3px rgba(13, 18, 25, .06), 0 8px 24px -8px rgba(13, 18, 25, .10);
   --shadow-lg: 0 24px 64px -16px rgba(13, 18, 25, .24);
@@ -93,6 +106,14 @@
     --series-4: #c98500;
     --grid-line: #232733;
     --axis-text: #79839a;
+    --hue-violet: #9c8ffb;  --hue-violet-soft: #221d3d;
+    --hue-blue:   #5f9df0;  --hue-blue-soft:   #142440;
+    --hue-teal:   #3ecfbb;  --hue-teal-soft:   #0d2a29;
+    --hue-magenta:#ef7fb4;  --hue-magenta-soft:#331828;
+    --hue-amber:  #e5aa4e;  --hue-amber-soft:  #302411;
+    --hue-lime:   #9dcb5f;  --hue-lime-soft:   #1d2a12;
+    --hue-cyan:   #4fb3e0;  --hue-cyan-soft:   #10293a;
+    --hue-rose:   #f0837a;  --hue-rose-soft:   #331a18;
     --shadow-sm: 0 1px 2px rgba(0, 0, 0, .4);
     --shadow: 0 1px 3px rgba(0, 0, 0, .5), 0 8px 24px -8px rgba(0, 0, 0, .6);
     --shadow-lg: 0 24px 64px -16px rgba(0, 0, 0, .7);
@@ -126,6 +147,14 @@
   --series-4: #c98500;
   --grid-line: #232733;
   --axis-text: #79839a;
+  --hue-violet: #9c8ffb;  --hue-violet-soft: #221d3d;
+  --hue-blue:   #5f9df0;  --hue-blue-soft:   #142440;
+  --hue-teal:   #3ecfbb;  --hue-teal-soft:   #0d2a29;
+  --hue-magenta:#ef7fb4;  --hue-magenta-soft:#331828;
+  --hue-amber:  #e5aa4e;  --hue-amber-soft:  #302411;
+  --hue-lime:   #9dcb5f;  --hue-lime-soft:   #1d2a12;
+  --hue-cyan:   #4fb3e0;  --hue-cyan-soft:   #10293a;
+  --hue-rose:   #f0837a;  --hue-rose-soft:   #331a18;
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, .4);
   --shadow: 0 1px 3px rgba(0, 0, 0, .5), 0 8px 24px -8px rgba(0, 0, 0, .6);
   --shadow-lg: 0 24px 64px -16px rgba(0, 0, 0, .7);
@@ -346,8 +375,9 @@ main { flex: 1; padding: 1.5rem 1.75rem 2.5rem; display: grid; gap: 1.25rem; ali
 
 .chart-grid { display: grid; gap: 1rem; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; }
 .chart-wide { grid-column: span 2; }
-.chart-body { width: 100%; height: 210px; }
-.chart-body-short { height: 150px; }
+/* Height comes from the SVG (see data-height in the template), not from this
+   box, so a legend rendered underneath the plot is never clipped. */
+.chart-body { width: 100%; }
 .chart-body svg { overflow: visible; }
 
 .axis-label { font-size: 10px; fill: var(--axis-text); font-family: var(--font); }
@@ -639,3 +669,109 @@ main { flex: 1; padding: 1.5rem 1.75rem 2.5rem; display: grid; gap: 1.25rem; ali
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
   .btn.is-loading .btn-spinner { animation-duration: 1.5s !important; }
 }
+
+/* ==========================================================================
+   11. COLOUR ACCENTS
+   Layered last so it overrides the neutral base. Each surface that represents
+   a distinct thing gets its own hue, and the hue is derived from *what the
+   thing is* — a source, a tag, a section — never from its rank or its value.
+   Status colours (ok / warn / bad) are deliberately not used here, so a
+   coloured tile can never be misread as a health signal.
+   ========================================================================== */
+
+/* --- KPI tiles: one hue each, tinted icon chip and a matching top rule ---- */
+
+.kpi { --tile: var(--hue-blue); --tile-soft: var(--hue-blue-soft); }
+.kpi:nth-child(1) { --tile: var(--hue-violet);  --tile-soft: var(--hue-violet-soft); }
+.kpi:nth-child(2) { --tile: var(--hue-cyan);    --tile-soft: var(--hue-cyan-soft); }
+.kpi:nth-child(3) { --tile: var(--hue-magenta); --tile-soft: var(--hue-magenta-soft); }
+.kpi:nth-child(4) { --tile: var(--hue-teal);    --tile-soft: var(--hue-teal-soft); }
+
+.kpi::after {
+  height: 3px;
+  background: linear-gradient(90deg, var(--tile), color-mix(in srgb, var(--tile) 25%, transparent));
+  opacity: 1;
+}
+.kpi-icon {
+  width: 30px; height: 30px; padding: 7px; border-radius: 9px;
+  background: var(--tile-soft); color: var(--tile); opacity: 1;
+}
+.kpi-value { background: linear-gradient(135deg, var(--text), color-mix(in srgb, var(--tile) 55%, var(--text)));
+  -webkit-background-clip: text; background-clip: text; color: transparent; }
+.kpi-label { color: var(--tile); }
+
+/* --- sidebar: a hue per section, so the nav reads as a colour key --------- */
+
+.sidebar-nav a:nth-of-type(1) { --nav: var(--hue-violet); }
+.sidebar-nav a:nth-of-type(2) { --nav: var(--hue-cyan); }
+.sidebar-nav a:nth-of-type(3) { --nav: var(--hue-magenta); }
+.sidebar-nav a:nth-of-type(4) { --nav: var(--hue-teal); }
+.sidebar-nav a:nth-of-type(5) { --nav: var(--hue-lime); }
+.sidebar-nav a:nth-of-type(6) { --nav: var(--hue-amber); }
+.sidebar-nav a svg { color: var(--nav, var(--text-3)); opacity: 1; }
+.sidebar-nav a.is-active {
+  background: color-mix(in srgb, var(--nav, var(--accent)) 13%, transparent);
+  color: var(--nav, var(--accent-ink));
+  box-shadow: inset 2px 0 0 var(--nav, var(--accent));
+}
+.brand-mark { background: linear-gradient(140deg, var(--hue-violet), var(--hue-cyan)); }
+
+/* --- section headings get a coloured rule so long pages stay navigable --- */
+
+.chart-card:nth-of-type(1) { --card-hue: var(--hue-cyan); }
+.chart-card:nth-of-type(2) { --card-hue: var(--hue-teal); }
+.chart-card:nth-of-type(3) { --card-hue: var(--hue-magenta); }
+.card { position: relative; overflow: hidden; }
+.card-head h2::before {
+  content: ""; display: inline-block; vertical-align: middle;
+  width: 4px; height: 14px; margin-right: .5rem; border-radius: 2px;
+  background: var(--card-hue, var(--hue-violet));
+}
+
+/* --- buttons and chips --------------------------------------------------- */
+
+.btn-primary {
+  background: linear-gradient(135deg, var(--hue-violet), var(--accent));
+  box-shadow: 0 1px 2px rgba(13, 18, 25, .12), 0 6px 16px -8px color-mix(in srgb, var(--hue-violet) 70%, transparent);
+}
+.btn-primary:hover:not(:disabled) { background: linear-gradient(135deg, var(--accent), var(--hue-cyan)); }
+.count-badge { background: var(--hue-violet-soft); color: var(--hue-violet); border-color: transparent; }
+.rank-index { background: var(--hue-violet-soft); color: var(--hue-violet); }
+.rank-list li:nth-child(2) .rank-index { background: var(--hue-cyan-soft); color: var(--hue-cyan); }
+.rank-list li:nth-child(3) .rank-index { background: var(--hue-teal-soft); color: var(--hue-teal); }
+.rank-list li:nth-child(4) .rank-index { background: var(--hue-magenta-soft); color: var(--hue-magenta); }
+.rank-list li:nth-child(5) .rank-index { background: var(--hue-amber-soft); color: var(--hue-amber); }
+.rank-list li:nth-child(6) .rank-index { background: var(--hue-lime-soft); color: var(--hue-lime); }
+
+/* --- job cards: a source-coloured spine, so scanning a grid shows where
+       each listing came from without reading the chip ---------------------- */
+
+.job-card { border-left: 3px solid var(--card-source, var(--border)); }
+.job-card:has(.source-arbeitnow) { --card-source: var(--series-1); }
+.job-card:has(.source-remotive) { --card-source: var(--series-2); }
+
+/* Tag colours are assigned by hashing the tag name in app.js, so "Python" is
+   the same colour on every card and across reloads — colour follows the tag,
+   not its position in the list. */
+.tag-row li {
+  background: var(--tag-soft, var(--surface-2));
+  color: var(--tag, var(--text-3));
+  font-weight: 550;
+}
+
+/* --- charts: gradient fills on the marks, base hues unchanged ------------- */
+
+.chart-legend li { font-weight: 550; }
+
+/* --- misc chrome --------------------------------------------------------- */
+
+.topbar { background: linear-gradient(180deg,
+  color-mix(in srgb, var(--hue-violet) 6%, var(--bg)),
+  color-mix(in srgb, var(--bg) 92%, transparent)); }
+.palette-item.is-active { background: var(--hue-violet-soft); color: var(--hue-violet); }
+.palette-item.is-active .item-sub { color: var(--hue-violet); }
+.chip { background: var(--hue-cyan-soft); color: var(--hue-cyan); }
+.chip button:hover { background: color-mix(in srgb, var(--hue-cyan) 22%, transparent); }
+.seg-btn.is-active { color: var(--hue-violet); }
+.skip-link { color: var(--hue-violet); }
+.empty-state svg { color: var(--hue-violet); opacity: .5; }
