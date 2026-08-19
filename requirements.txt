@@ -1,0 +1,8 @@
+# Direct dependencies only. Transitive packages (asgiref, sqlparse, tzdata,
+# certifi, idna, urllib3, charset-normalizer) are resolved by pip.
+
+Django==5.2.17          # web framework + ORM + admin + template engine
+requests==2.34.2        # HTTP client for the Arbeitnow and Remotive APIs
+python-dotenv==1.2.3    # loads .env into os.environ for local development
+whitenoise==6.12.0      # serves static files in production without nginx
+gunicorn==26.1.0        # WSGI server used by the Render start command
