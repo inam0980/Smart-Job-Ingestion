@@ -1,0 +1,8 @@
+# Render runs on Linux. A shell script checked out with CRLF fails with
+# "bad interpreter: /usr/bin/env bash^M", so force LF for scripts regardless of
+# the contributor's core.autocrlf setting.
+* text=auto
+*.sh text eol=lf
+Procfile text eol=lf
+build.sh text eol=lf
+*.png binary
